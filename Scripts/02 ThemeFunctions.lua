@@ -171,32 +171,47 @@ function calcPlayerLevel(numSongsPlayed)
 end
 
 --Called from ScreenSelectPlayMode to pick a random group and the GroupWheel to show available groups
+-- Number of songs in a group that can be played in the current game mode.
+-- Skips RIO's "info" placeholder song (group artwork/sound), so a group works
+-- with or without an info folder. Dance-only groups count as 0 in pump mode.
+-- Hidden songs (#SELECTABLE:NO, e.g. the mixtape-only 90-Mixtapes folder) don't
+-- count either, so a folder of only hidden songs never shows up empty.
+function countPlayableSongsInGroup(group)
+	local prefix = "StepsType_"..firstToUpper(GAMESTATE:GetCurrentGame():GetName())
+	local n = 0
+	for _,song in ipairs(SONGMAN:GetSongsInGroup(group)) do
+		if song:GetMainTitle() ~= "info" and song:NormallyDisplayed() then
+			for _,steps in ipairs(song:GetAllSteps()) do
+				if string.find(steps:GetStepsType(), prefix, 1, true) == 1 then
+					n = n + 1
+					break
+				end
+			end
+		end
+	end
+	return n
+end
+
 function getAvailableGroups()
 	if RIO_FOLDER_NAMES['PREDEFINED_GROUP_LIST'] ~= false then return RIO_FOLDER_NAMES['PREDEFINED_GROUP_LIST'] end;
 	
 	local groups = SONGMAN:GetSongGroupNames();
-	
-	if not DoDebug then
-		--Remove easy and special folder from the group select
-		--I'm pretty sure this doesn't work since when you remove a group, the index is shifted down and removing k removes the wrong group?
-		for k,v in pairs(groups) do
-			if v == RIO_FOLDER_NAMES["EasyFolder"] then
-				table.remove(groups, k)
-			--elseif v == RIO_FOLDER_NAMES["SpecialFolder"] then
-			--	table.remove(groups, k)
-			--Never display the internal group folder
-			elseif v == "Internal" or v == "Missions" then
-				table.remove(groups, k)
-			--TODO: This should be done on startup.
-			--Remove groups that only have 1 song, usually means 'info' folder and nothing else
-			elseif (#SONGMAN:GetSongsInGroup(v))-1 < 1 then
-				table.remove(groups, k)
-			else
-				Trace(v);
-			end;
+	if DoDebug then return groups end;
+
+	-- Build a new list; removing entries while iterating skipped groups.
+	local available = {}
+	for _,v in ipairs(groups) do
+		if v == RIO_FOLDER_NAMES["EasyFolder"] then
+			-- Easy folder is reached through Easy mode, not the group select.
+		elseif v == "Internal" or v == "Missions" then
+			-- Never display the internal group folders.
+		elseif countPlayableSongsInGroup(v) < 1 then
+			-- Nothing playable here (only an 'info' folder, or no charts for this mode).
+		else
+			available[#available+1] = v
 		end
-	end;
-	return groups;
+	end
+	return available;
 end;
 
 function has_value (tab, val)

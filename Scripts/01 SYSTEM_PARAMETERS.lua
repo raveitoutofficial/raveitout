@@ -5,8 +5,8 @@ RIO:2018-10-04
 DISPLAY TYPE: HD
 ]]
 SysInfo = {
-	InternalName = "RIOS2",
-	Version = "2023-01-20",
+	InternalName = "RIOMN",
+	Version = "2026-11-22",
 }
 
 RIO_FOLDER_NAMES = {
@@ -69,6 +69,15 @@ RIO_COURSE_FOLDERS = {
 	},
 	["Default"] = {
 	}]]
+}
+
+--The order the course folders above appear in on the mixtapes screen.
+--(RIO_COURSE_FOLDERS is keyed by name, so it has no order of its own.)
+--Folders not listed here are shown after these, sorted by name.
+RIO_COURSE_FOLDER_ORDER = {
+	"Class (Singles)",
+	"Class (Doubles)",
+	"Nonstop"
 }
 
 --Take a wild guess. #SONGTYPE:shortcut will override this.

@@ -212,11 +212,11 @@ function genDefaultGroups()
 	]]
 	for _,group in ipairs(getAvailableGroups()) do
 		if numHeartsLeft >= 4 then
-			groups[#groups+1] = {WHEELTYPE_NORMAL,group,#SONGMAN:GetSongsInGroup(group)-1}
+			groups[#groups+1] = {WHEELTYPE_NORMAL,group,countPlayableSongsInGroup(group)}
 		else
 			--Because this is clearly a good idea
 			if group ~= RIO_FOLDER_NAMES['FullTracksFolder'] then
-				groups[#groups+1] = {WHEELTYPE_NORMAL,group,#SONGMAN:GetSongsInGroup(group)}
+				groups[#groups+1] = {WHEELTYPE_NORMAL,group,countPlayableSongsInGroup(group)}
 			end;
 		end;
 	end;
@@ -331,7 +331,8 @@ local function inputs(event)
 			end;
 		else
 			if GAMESTATE:GetSortOrder() == "SortOrder_AllSongs" then
-				musicwheel:ChangeSort("SortOrder_Group")
+				--Pass the group so the delayed sort switch opens it (see setSort).
+				musicwheel:ChangeSort("SortOrder_Group", groups[selection][2])
 			end;
 			SCREENMAN:set_input_redirected(PLAYER_1, false);
 			SCREENMAN:set_input_redirected(PLAYER_2, false);
@@ -463,10 +464,14 @@ local t = Def.ActorFrame{
 
 
 local lastSort = nil;
-function setSort(sort)
+--section (optional): the group to open once the sort has changed.
+--The engine finishes a sort change after the wheel's fly-off animation, and used to
+--reopen the previous song's group then, undoing any SetOpenSection called right after
+--ChangeSort. Passing the section to ChangeSort fixes that (engine change, 2026-11-25).
+function setSort(sort, section)
 	lastSort = sort;
 	Trace("Sort was changed from "..curSort.." to "..lastSort)
-	SCREENMAN:GetTopScreen():GetMusicWheel():ChangeSort(sort);
+	return SCREENMAN:GetTopScreen():GetMusicWheel():ChangeSort(sort, section);
 end;
 
 -- GENRE SOUNDS
@@ -477,16 +482,19 @@ t[#t+1] = LoadActor(THEME:GetPathS("","nosound.ogg"))..{
 		
 		--local sel = scroller:get_info_at_focus_pos();
 		if groups[selection][1] == WHEELTYPE_PREFERRED then
-			setSort("SortOrder_Preferred")
+			--Set the preferred songs first: if the sort is already Preferred,
+			--ChangeSort opens the section straight away.
 			SONGMAN:SetPreferredSongs(groups[selection][3]);
+			setSort("SortOrder_Preferred", groups[selection][2])
 			self:load(THEME:GetPathS("","Genre/"..groups[selection][2]));
 			SCREENMAN:GetTopScreen():GetMusicWheel():SetOpenSection(groups[selection][2]);
 		else
 			if GAMESTATE:GetSortOrder() == "SortOrder_Preferred" then
-				setSort("SortOrder_Group")
+				--This used to need SetOpenSection called more than once ("Odd, changing the
+				--sort order requires us to call SetOpenSection more than once"). The extra
+				--ChangeSort(sort) here was a no-op (sort was nil). Fixed by passing the group.
+				setSort("SortOrder_Group", groups[selection][2])
 				--MESSAGEMAN:Broadcast("StartSelectingSong");
-				-- Odd, changing the sort order requires us to call SetOpenSection more than once
-				SCREENMAN:GetTopScreen():GetMusicWheel():ChangeSort(sort);
 				--[[SCREENMAN:GetTopScreen():CloseCurrentSection();
 				SCREENMAN:GetTopScreen():GetMusicWheel():SetOpenSection("");
 				SCREENMAN:GetTopScreen():PostScreenMessage( 'SM_SongChanged', 0.1 );]]

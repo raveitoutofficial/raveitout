@@ -18,18 +18,54 @@ end
 --We don't want any songs set! Though I'm not sure how this is possible.
 GAMESTATE:SetCurrentSong(nil);
 
---We want the names of the items in the RIO_COURSE_FOLDERS so we need a separate table
+--We want the names of the items in the RIO_COURSE_FOLDERS so we need a separate table.
+--RIO_COURSE_FOLDERS is keyed by name, and pairs() returns keys in an arbitrary order,
+--so use RIO_COURSE_FOLDER_ORDER (Scripts/01 SYSTEM_PARAMETERS.lua) for the order.
+--Any folder missing from that list goes after it, sorted by name.
+local function GetCourseFolderOrder()
+	local order, seen = {}, {}
+	for name in ivalues(RIO_COURSE_FOLDER_ORDER or {}) do
+		if RIO_COURSE_FOLDERS[name] and not seen[name] then
+			order[#order+1] = name
+			seen[name] = true
+		end
+	end
+	local rest = {}
+	for name in pairs(RIO_COURSE_FOLDERS) do
+		if not seen[name] then rest[#rest+1] = name end
+	end
+	table.sort(rest)
+	for name in ivalues(rest) do order[#order+1] = name end
+	return order
+end
+
 local folderNames = {};
-for k,v in pairs(RIO_COURSE_FOLDERS) do
-	if v['Style'] == "StepsType_Pump_Double" then
-		if GAMESTATE:GetNumSidesJoined() == 1 then --Don't add doubles groups in multiplayer
+for k in ivalues(GetCourseFolderOrder()) do
+	local v = RIO_COURSE_FOLDERS[k]
+	--Skip folders that are missing or have no courses, instead of erroring when picked.
+	if #SONGMAN:GetCoursesInGroup(k,true) > 0 then
+		if v['Style'] == "StepsType_Pump_Double" then
+			if GAMESTATE:GetNumSidesJoined() == 1 then --Don't add doubles groups in multiplayer
+				folderNames[#folderNames+1] = k
+			end;
+		else
 			folderNames[#folderNames+1] = k
 		end;
-	else
-		folderNames[#folderNames+1] = k
 	end;
 end;
-assert(#folderNames > 0,"Wat?");
+--No mixtapes installed (e.g. a fresh install with no Courses): the screen goes back (see OnCommand).
+local noFolders = (#folderNames == 0);
+
+--The wheels wrap around. When a list is shorter than the number of visible slots,
+--wrapping would show the same item more than once, so only show as many slots as
+--there are items, centred on the selection.
+local function IsSlotShown(offsetFromCenter, maxOffset, numInfo)
+	if math.abs(offsetFromCenter) > maxOffset then return false end
+	if numInfo >= maxOffset*2+1 then return true end
+	local left = math.floor((numInfo-1)/2)
+	local right = numInfo-1-left
+	return offsetFromCenter >= -left and offsetFromCenter <= right
+end
 --TrailCache;
 
 local numWheelItems = 15
@@ -92,7 +128,7 @@ end;
 		local spacing = 210;
 		local edgeSpacing = 135;
 		self.container:stoptweening();
-		if math.abs(offsetFromCenter) < 5 then
+		if IsSlotShown(offsetFromCenter, 4, #(courseScroller.info_set or {})) then
 			self.container:decelerate(.42);
 			self.container:visible(true);
 		else
@@ -167,7 +203,7 @@ local item_mt_group= {
 		--self.container:hurrytweening(2);
 		--self.container:finishtweening();
 		self.container:stoptweening();
-		if math.abs(offsetFromCenter) < 4 then
+		if IsSlotShown(offsetFromCenter, 3, #folderNames) then
 			self.container:decelerate(.45);
 			self.container:visible(true);
 		else
@@ -389,6 +425,11 @@ end;
 local t = Def.ActorFrame{
 	OnCommand=function(self)
 		screen = SCREENMAN:GetTopScreen();
+		if noFolders then
+			SCREENMAN:SystemMessage("No mixtapes are installed. Add courses to the Courses folder.");
+			screen:StartTransitioningScreen("SM_GoToPrevScreen");
+			return
+		end;
 		screen:AddInputCallback(inputs);
 		--[[SCREENMAN:set_input_redirected(PLAYER_1, true);
 		SCREENMAN:set_input_redirected(PLAYER_2, true);]]
@@ -477,6 +518,7 @@ local g = Def.ActorFrame{
 	
 	--InitCommand=cmd(diffusealpha,0);
 	OnCommand=function(self)
+		if noFolders then return end;
 		groupScroller:set_info_set(folderNames, 1);
 	end;
 	
@@ -537,7 +579,7 @@ g[#g+1] = LoadFont("monsterrat/_montserrat light 60px")..{
 		self:diffusealpha(1);
 		--songcounter = string.format(THEME:GetString("ScreenSelectGroup","SongCount"),#SONGMAN:GetSongsInGroup(getenv("cur_group"))-1)
 		local songcounter = string.format(THEME:GetString("ScreenSelectCourse","CourseCount"),#SONGMAN:GetCoursesInGroup(folderNames[groupSelection],true))
-		local foldercounter = string.format("%02i",groupSelection).." / "..string.format("%02i",#RIO_COURSE_FOLDERS)
+		local foldercounter = string.format("%02i",groupSelection).." / "..string.format("%02i",#folderNames)
 		self:settext(songcounter.."\n"..foldercounter);
 	end;
 };
@@ -569,7 +611,7 @@ t[#t+1] = LoadFont("monsterrat/_montserrat semi bold 60px")..{
 		--StartSelectingSongMessageCommand=cmd(stoptweening;linear,0.3;diffusealpha,0);
 		GroupChangeMessageCommand=cmd(playcommand,"UpdateText");
 		UpdateTextCommand=function(self)
-			self:settext(folderNames[groupSelection]);
+			self:settext(folderNames[groupSelection] or "");
 		end;
 	};
 	

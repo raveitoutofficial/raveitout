@@ -74,13 +74,14 @@ return Def.ActorFrame{
 					self:Load(bg):zoomto(384,232);
 				else
 					local randomBGAs = FILEMAN:GetDirListing("/RandomMovies/SD/")
-					if #randomBGAs > 1 then
+					if #randomBGAs > 0 then
 						local bga = randomBGAs[math.random(1,#randomBGAs)]
 						--SCREENMAN:SystemMessage(bga);
 						self:Load("/RandomMovies/SD/"..bga);
 					else
-						--SCREENMAN:SystemMessage("/RandomMovies/SD/"..randomBGAs[1]);
-						self:Load("/RandomMovies/SD/"..randomBGAs[1])
+						--No random movies installed (RandomMovies/SD/ is missing or empty):
+						--show the theme's fallback background instead of erroring.
+						self:Load(THEME:GetPathG("Common","fallback background"));
 					end;
 				end;
 				self:zoomto(384,232):linear(.2):diffusealpha(1);
@@ -91,7 +92,9 @@ return Def.ActorFrame{
 			InitCommand=cmd(x,_screen.cx;y,_screen.cy-30);
 			CurrentSongChangedMessageCommand=cmd(stoptweening;Load,nil;sleep,.4;queuecommand,"PlayVid2");
 			PlayVid2Command=function(self)
-				if GAMESTATE:GetCurrentSong():HasPreviewVid() then
+				local song = GAMESTATE:GetCurrentSong()
+				--No song selected (e.g. on the channel wheel): nothing to preview.
+				if song and song:HasPreviewVid() then
 					self:Load(GAMESTATE:GetCurrentSong():GetPreviewVidPath());
 					self:diffusealpha(0);
 					self:zoomto(384,232);
