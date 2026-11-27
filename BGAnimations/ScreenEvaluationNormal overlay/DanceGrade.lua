@@ -178,6 +178,15 @@ for i = 1,#datalabelslist,1 do
 		visp1 = IsP1On;
 	end;]]
 	
+	--Classic Pump light show: flash the marquee and pad lights as each row
+	--stamps in (once, from player 1's side, so 2 players don't double it).
+	if LIGHTSMAN and (player == GAMESTATE:GetMasterPlayerNumber()) then
+		t[#t+1] = Def.Actor{
+			OnCommand=cmd(sleep,initsleeps[i];queuecommand,"Flash");
+			FlashCommand=function(self) LIGHTSMAN:FlashAll(0.09) end;
+		};
+	end;
+
 	t[#t+1] = LoadFont("monsterrat/_montserrat medium 60px")..{		--stats p1
 		Text=p1datalist[i];
 		InitCommand=cmd(xy,xPosition,iniy+(i*sepy);zoom,initzoom;horizalign,alignment;diffusealpha,0);
@@ -263,6 +272,14 @@ t[#t+1] = Def.ActorFrame{
 	};
 };
 
+
+--Big light flash when the grade lands (3 s, same as the grade sprite below).
+if LIGHTSMAN and (player == GAMESTATE:GetMasterPlayerNumber()) then
+	t[#t+1] = Def.Actor{
+		OnCommand=cmd(sleep,3;queuecommand,"Flash");
+		FlashCommand=function(self) LIGHTSMAN:FlashAll(0.6) end;
+	};
+end;
 
 --P1 RANK CODE
 if css1:IsDisqualified()==false then
