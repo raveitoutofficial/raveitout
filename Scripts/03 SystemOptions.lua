@@ -398,3 +398,38 @@ end;
 	setmetatable( t, t );
 	return t;
 end;]]
+
+-- Operator menu lines. "macOS OPTIONS" only on the Mac build, the only one
+-- with the touchpad swipe preference.
+function OperatorMenuLines()
+	local lines = "GameOptions,MachineOptions,GfxSfxOptions,SoundOptions,CoinOptions,ProfileOptions,MaintenenceTools"
+	if PREFSMAN:PreferenceExists("TouchpadWheelSwipe") then
+		lines = lines..",MacOptions"
+	end
+	return lines..",StaffCredits,Exit"
+end
+
+-- macOS Options: two-finger touchpad swipes move the song wheel (on by default).
+function TouchpadSongSwipeConfig()
+	local t = {
+		Name = "TouchpadSongSwipe";
+		LayoutType = "ShowAllInRow";
+		SelectType = "SelectOne";
+		OneChoiceForAllPlayers = true;
+		ExportOnChange = false;
+		Choices = {"Off", "On"};
+		LoadSelections = function(self, list, pn)
+			if PREFSMAN:GetPreference("TouchpadWheelSwipe") == false then
+				list[1] = true;
+			else
+				list[2] = true;
+			end;
+		end;
+		SaveSelections = function(self, list, pn)
+			PREFSMAN:SetPreference("TouchpadWheelSwipe", list[2] == true);
+			PREFSMAN:SavePreferences();
+		end;
+	};
+	setmetatable( t, t );
+	return t;
+end;
