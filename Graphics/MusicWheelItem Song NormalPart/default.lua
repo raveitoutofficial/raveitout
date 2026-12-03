@@ -39,13 +39,10 @@ return Def.ActorFrame{
 	};
 	Def.Quad{
 		--Check 99 init for variable declaration
-		Condition=MUSICWHEEL_SONG_NAMES;
+		-- Not in the carousel: its angled jackets overlap the labels, and the
+		-- big title at the top names the centre song.
+		Condition=MUSICWHEEL_SONG_NAMES and not RIO_CAROUSEL;
 		InitCommand=cmd(setsize,scaw,25;y,scah/2+20;diffuse,color("0,0,0,.5");fadeleft,.1;faderight,.1);
-		-- Carousel: the centre jacket's song is the big title at the top, and
-		-- its info band sits where this label would be, so hide it there.
-		SetMessageCommand=function(self,param)
-			self:visible(not (RIO_CAROUSEL and param.HasFocus))
-		end;
 		--[[SetMessageCommand=function(self,param)
 			--self:visible(param.HasFocus == false)
 			if param.HasFocus ~= nil then
@@ -54,14 +51,15 @@ return Def.ActorFrame{
 		end;]]
 	};
 	LoadFont("facu/_zona pro bold 20px")..{
-		Condition=MUSICWHEEL_SONG_NAMES;
+		-- Not in the carousel: its angled jackets overlap the labels, and the
+		-- big title at the top names the centre song.
+		Condition=MUSICWHEEL_SONG_NAMES and not RIO_CAROUSEL;
 		InitCommand=cmd(y,scah/2+18;maxwidth,scaw*.8);
 		SetMessageCommand=function(self,param)
 			local song = param.Song
 			--[[if param.HasFocus ~= nil then
 				self:visible(not param.HasFocus);
 			end;]]
-			self:visible(not (RIO_CAROUSEL and param.HasFocus))
 			if song then
 				self:settext(song:GetMainTitle());
 			end;
