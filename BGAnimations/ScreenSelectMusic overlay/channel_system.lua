@@ -36,7 +36,47 @@ end;
 --Item Scroller. Must be defined at the top to have 'scroller' var accessible to the rest of the lua.
 --==========================
 local scroller = setmetatable({disable_wrapping= false}, item_scroller_mt)
-local numWheelItems = 15
+local numWheelItems = RIO_CAROUSEL and RIO_CAROUSEL_ITEMS or 15 -- carousel: as many as the song wheel, so the edges stay filled
+
+--==========================
+-- Carousel motion (like the song wheel). The list itself moves a whole step
+-- per press; pickerLag is how far the picture still trails behind it, in
+-- items. Every frame the lag shrinks toward 0 with the engine wheel's own
+-- ease-out (WheelBase::Update: speed = 0.2 + lag / SwitchSeconds, fast when
+-- far behind, slowing smoothly as it arrives), and every jacket is placed at
+-- its step plus the lag, so swipes and flicks glide and settle like songs.
+--==========================
+local pickerLag = 0
+local function placePickerItem(item)
+	local c = item.container
+	local o = item.offset + pickerLag
+	local x, z, r, alpha = RioCarouselScreenSlot(o)
+	c:stoptweening()
+	if not x or alpha <= 0 then
+		c:visible(false)
+		return
+	end
+	c:visible(true):x(x):zoom(z):rotationy(r):diffusealpha(alpha):z(-math.abs(o))
+end
+local function pickerStep(dir)	-- the list moved one item (+1 = next)
+	pickerLag = math.max(-4, math.min(4, pickerLag + dir))
+end
+local function pickerUpdate(self, dt)
+	if pickerLag == 0 then return end
+	-- A touch more friction than the song wheel (0.3 and 0.085 s instead of
+	-- 0.2 and SwitchSeconds), so it settles a little sooner after a flick.
+	local speed = (0.3 + math.abs(pickerLag) / (RIO_CAROUSEL_SWITCH * 0.85)) * dt
+	if math.abs(pickerLag) <= speed then
+		pickerLag = 0
+	elseif pickerLag > 0 then
+		pickerLag = pickerLag - speed
+	else
+		pickerLag = pickerLag + speed
+	end
+	for _, item in ipairs(scroller.items) do
+		if item.offset then placePickerItem(item) end
+	end
+end
 
 -- Scroller function thingy
 local item_mt= {
@@ -55,6 +95,11 @@ local item_mt= {
 				
 
 			
+			-- Carousel: every folder is a square jacket (see set below).
+			Def.Sprite{
+				Name="jacketbg";
+				InitCommand=function(subself) subself:visible(false) end;
+			};
 			Def.Sprite{
 				Name="banner";
 				--InitCommand=cmd(scaletofit,0,0,1,1;);
@@ -72,6 +117,13 @@ local item_mt= {
 	-- set to false.
 	transform= function(self, item_index, num_items, is_focus)
 		local offsetFromCenter = item_index-math.floor(numWheelItems/2)
+		if RIO_CAROUSEL then
+			-- Carousel: each item only remembers its whole-step place here;
+			-- placePickerItem draws it at that place plus the sliding lag.
+			self.offset = offsetFromCenter
+			placePickerItem(self)
+			return
+		end
 		--PrimeWheel(self.container,offsetFromCenter,item_index,numWheelItems)
 		--self.container:hurrytweening(2);
 		--self.container:finishtweening();
@@ -139,6 +191,22 @@ local item_mt= {
   			--self.container:GetChild("text"):visible(false);
 		end;
 		self.container:GetChild("banner"):scaletofit(-500,-200,500,200);
+		local bg = self.container:GetChild("jacketbg")
+		bg:visible(false)
+		if RIO_CAROUSEL then
+			-- Square jackets like the song wheel: a song group gets its
+			-- placeholder jacket; anything else (sorts, levels, co-op...) shows
+			-- its RIO art on the square sort jacket.
+			local JACKET = RIO_CAROUSEL_JACKET
+			local jacket = (info[1] == WHEELTYPE_NORMAL) and RioGroupJacket(info[2])
+			local b = self.container:GetChild("banner")
+			if jacket then
+				b:Load(jacket, "mipmaps")
+			else
+				bg:visible(true):Load(RioJacketPath("sortbg"), "mipmaps"):scaletoclipped(JACKET, JACKET)
+			end
+			b:scaletoclipped(JACKET, JACKET)
+		end
 	end,
 	--[[gettext=function(self)
 		--return self.container:GetChild("text"):gettext()
@@ -256,11 +324,32 @@ function genDefaultGroups()
 		--lua.ReportScriptError("The current song should have been set in ScreenSelectPlayMode!");
 	end;
 end;
+-- Index of the first folder a sort made (carousel order, see below).
+local sortFoldersStart = 1
 function genSortOrderGroups()
 	--Trace(Serialize(musicwheel:GetCurrentSections()))
 	--Flush();
 	--do return end;
 	groups = {};
+	if RIO_CAROUSEL then
+		-- Carousel: the sort choices first, with the open sort last, then its
+		-- folders. So the folders sit right after the sort that made them,
+		-- like a folder opened in place: ... Doubles, Singles, Level 1, 2 ...
+		groups[1] = {WHEELTYPE_SORTORDER, THEME:GetString("ScreenSelectGroup","SortOrder_Group"), "SortOrder_Group"};
+		insertSpecialFolders();
+		for i, g in ipairs(groups) do
+			if g[3] == "SortOrder_"..curSort then
+				table.remove(groups, i)
+				groups[#groups+1] = g
+				break
+			end
+		end
+		sortFoldersStart = #groups + 1
+		for i,group in ipairs(musicwheel:GetCurrentSections()) do
+			groups[#groups+1] = {WHEELTYPE_FROMSORT,group[1],group[2]}
+		end;
+		return
+	end
 	for i,group in ipairs(musicwheel:GetCurrentSections()) do
 		groups[i] = {WHEELTYPE_FROMSORT,group[1],group[2]}
 	end;
@@ -279,6 +368,9 @@ end;
 --Input handler. Brought to you by PIU Delta NEX Rebirth.
 --=======================================================
 local button_history = {"none", "none", "none", "none"};
+-- When the group select last opened. The press that opens it also reaches
+-- this handler right away, so UpLeft/UpRight only pick after a moment.
+local groupOpenedAt = -1
 local function inputs(event)
 	
 	local pn= event.PlayerNumber
@@ -290,7 +382,32 @@ local function inputs(event)
 	-- If it's a release, ignore it.
 	if event.type == "InputEventType_Release" then return end
 	
-	if button == "Center" or button == "Start" then
+	-- Carousel: UpLeft/UpRight (and a swipe up/down on iOS) open this group
+	-- select, and pressing one again picks the highlighted folder, so
+	-- switching folders is up, sideways, up. First presses only, so holding
+	-- the panel that opened it doesn't pick straight away.
+	local upPick = RIO_CAROUSEL and (button == "UpLeft" or button == "UpRight")
+		and event.type == "InputEventType_FirstPress"
+	if upPick and GetTimeSinceStart() - groupOpenedAt < 0.2 then upPick = false end
+	if RIO_CAROUSEL and (button == "UpLeft" or button == "UpRight") and not upPick then return end
+	-- Carousel: picking the sort that is open (its folders follow it) closes
+	-- it again: back to the song groups, with that sort choice highlighted.
+	local closeSort = RIO_CAROUSEL and (button == "Center" or button == "Start" or upPick)
+		and curSort ~= "Group" and groups[selection][1] == WHEELTYPE_SORTORDER
+		and groups[selection][3] == "SortOrder_"..curSort
+	if closeSort then
+		local closing = groups[selection][3]
+		if musicwheel:ChangeSort("SortOrder_Group") then
+			curSort = ToEnumShortString(GAMESTATE:GetSortOrder())
+			genDefaultGroups();
+			for i, g in ipairs(groups) do
+				if g[3] == closing then selection = i end
+			end
+			scroller:set_info_set(groups, selection);
+			setenv("cur_group",groups[selection][2]);
+			MESSAGEMAN:Broadcast("GroupChange");
+		end
+	elseif button == "Center" or button == "Start" or upPick then
 		if groups[selection][1] == WHEELTYPE_SORTORDER then
 			--MESSAGEMAN:Broadcast("SortChanged",{newSort=groups[selection][3]})
 			if musicwheel:ChangeSort(groups[selection][3]) then
@@ -301,8 +418,12 @@ local function inputs(event)
 					genSortOrderGroups();
 				end;
 				selection = 1
+				-- Carousel: land on the sort's first folder, right after the sort.
+				if RIO_CAROUSEL and GAMESTATE:GetSortOrder() ~= "SortOrder_Group" then
+					selection = sortFoldersStart
+				end
 				--SCREENMAN:SystemMessage("SortChanged")
-				scroller:set_info_set(groups, 1);
+				scroller:set_info_set(groups, selection);
 				setenv("cur_group",groups[selection][2]);
 				--scroller:set_info_set({"aaa","bbb","ccc","ddd"},1);
 				--Update the text that says the current group.
@@ -310,9 +431,12 @@ local function inputs(event)
 				--Spin the groups cuz it will look cool.
 				--It doesn't work..
 				--SCREENMAN:SystemMessage("Test!");
-				scroller:run_anonymous_function(function(self, info)
-					self.container:stoptweening():linear(.3):rotationy(360):sleep(0):rotationy(0);
-				end)
+				-- (Not in the carousel: it would undo the jackets' angles.)
+				if not RIO_CAROUSEL then
+					scroller:run_anonymous_function(function(self, info)
+						self.container:stoptweening():linear(.3):rotationy(360):sleep(0):rotationy(0);
+					end)
+				end
 			end;
 		elseif groups[selection][1]==WHEELTYPE_ALL_SONGS then
 			GAMESTATE:SetPreferredSongGroup("---Group All---")
@@ -345,6 +469,7 @@ local function inputs(event)
 		else
 			selection = selection - 1 ;
 		end;
+		if RIO_CAROUSEL then pickerStep(-1) end
 		scroller:scroll_by_amount(-1);
 		setenv("cur_group",groups[selection][2]);
 		MESSAGEMAN:Broadcast("GroupChange");
@@ -356,6 +481,7 @@ local function inputs(event)
 		else
 			selection = selection + 1
 		end
+		if RIO_CAROUSEL then pickerStep(1) end
 		scroller:scroll_by_amount(1);
 		setenv("cur_group",groups[selection][2]);
 		MESSAGEMAN:Broadcast("GroupChange");
@@ -448,9 +574,14 @@ local t = Def.ActorFrame{
 	end;
 	
 	StartSelectingGroupMessageCommand=function(self,params)
+		groupOpenedAt = GetTimeSinceStart()
 		local curItem = scroller:get_actor_item_at_focus_pos();
 		--SCREENMAN:SystemMessage(ListActorChildren(curItem.container));
-		curItem.container:GetChild("banner"):stoptweening():scaletofit(-500,-200,500,200);
+		if RIO_CAROUSEL then
+			curItem.container:GetChild("banner"):stoptweening():scaletoclipped(RIO_CAROUSEL_JACKET,RIO_CAROUSEL_JACKET);
+		else
+			curItem.container:GetChild("banner"):stoptweening():scaletofit(-500,-200,500,200);
+		end
 		self:stoptweening():linear(.5):diffusealpha(1);
 		SOUND:DimMusic(0.3,65536);
 		MESSAGEMAN:Broadcast("GroupChange");
@@ -549,7 +680,17 @@ t[#t+1] = Def.Quad{
 };
 
 --Add scroller here
-t[#t+1] = scroller:create_actors("foo", numWheelItems, item_mt, SCREEN_CENTER_X, SCREEN_CENTER_Y);
+if RIO_CAROUSEL then
+	-- Carousel: lined up with the song wheel's centre square, with the same
+	-- perspective (fov 90), drawn back to front by z (inner jackets in front).
+	t[#t+1] = Def.ActorFrame{
+		InitCommand=function(self) self:fov(90):SetUpdateFunction(pickerUpdate) end;
+		OnCommand=function(self) self:GetChild("foo"):SetDrawByZPosition(true) end;
+		scroller:create_actors("foo", numWheelItems, item_mt, SCREEN_CENTER_X, RioCarouselCenterY());
+	};
+else
+	t[#t+1] = scroller:create_actors("foo", numWheelItems, item_mt, SCREEN_CENTER_X, SCREEN_CENTER_Y);
+end
 
 	--Current Group/Playlist
 t[#t+1] = LoadActor("current_group")..{

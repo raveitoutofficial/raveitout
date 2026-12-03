@@ -29,6 +29,7 @@ end;
 
 t[#t+1] = Def.ActorFrame{
 	LoadActor("songwheel")..{
+		Condition=not RIO_CAROUSEL; --the carousel floats on the background (no band)
 		InitCommand=cmd(horizalign,center;zoomto,SCREEN_WIDTH,183;x,_screen.cx;y,_screen.cy-30);
 	};
 		

@@ -1,3 +1,7 @@
+-- The carousel fills the screen edges with jackets and is scrolled by touch or
+-- the pads, so the big side arrows are left out (they return with the classic wheel).
+if RIO_CAROUSEL then return Def.ActorFrame{} end
+
 local t = Def.ActorFrame{}	
 local playmode = getenv("PlayMode");
 if playmode == "Special" or playmode == "Mixtapes" then

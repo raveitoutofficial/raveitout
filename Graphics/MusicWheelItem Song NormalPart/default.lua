@@ -21,15 +21,15 @@ return Def.ActorFrame{
 			if song then
 				local path = song:GetJacketPath();
 				if path then
-					self:Load(path)
+					self:Load(path, "mipmaps")
 					--self:LoadFromCached("Jacket",path);
 				else
 					path = song:GetBannerPath();
 					if path then
-						self:Load(path)
+						self:Load(path, "mipmaps")
 						--self:LoadFromCached("Banner",path);
 					else
-						self:Load(THEME:GetPathG("Common","fallback banner"))
+						self:Load(THEME:GetPathG("Common","fallback banner"), "mipmaps")
 					end;
 				end;
 			else
