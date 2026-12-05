@@ -114,7 +114,7 @@ return Def.ActorFrame{
 					else
 						self:zoomto(384,232);
 					end
-					self:linear(0.2);
+					self:linear(0.4);
 					--[[
 					This worked when we were reading the #PREVIEWVID directly,
 					but I think specifying /Backgrounds/Title.mp4 is not possible
