@@ -48,7 +48,16 @@ local tabWidth = math.min(190, (SCREEN_WIDTH - 40) / MAX_TABS)
 
 local t = Def.ActorFrame{
 	InitCommand=function(self) self:y(TAB_Y) end;
-	OnCommand=function(self) self:playcommand("Refresh") end;
+	OnCommand=function(self)
+		-- cur_group is only set by the folder picker, so it can still hold the
+		-- folder from an earlier visit (e.g. after the editor opened a song in
+		-- another folder). The wheel knows which folder is really open.
+		local screen = SCREENMAN:GetTopScreen()
+		local wheel = screen and screen.GetMusicWheel and screen:GetMusicWheel()
+		local open = wheel and wheel:GetSelectedSection()
+		if open and open ~= "" then setenv("cur_group", open) end
+		self:playcommand("Refresh")
+	end;
 	StartSelectingSongMessageCommand=function(self) self:playcommand("Refresh") end;
 	CurrentSongChangedMessageCommand=function(self) self:playcommand("Refresh") end;
 	RefreshCommand=function(self)
